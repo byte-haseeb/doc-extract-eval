@@ -1,0 +1,52 @@
+# doc-extract-eval
+
+[![ci](https://github.com/byte-haseeb/doc-extract-eval/actions/workflows/ci.yml/badge.svg)](https://github.com/byte-haseeb/doc-extract-eval/actions/workflows/ci.yml)
+
+How I build document extraction I can trust: pull fields out of invoices, check the numbers in plain code, and measure field-level accuracy against a labelled set on every change.
+
+This is a small public version written from scratch. In client work, the same approach (moving arithmetic out of the model, labelled eval sets, CI that blocks a merge when accuracy drops) took field accuracy from about 78% to 94% on a 400-document set. That code is under NDA. The documents here are synthetic, and so are the numbers they produce.
+
+## What's in it
+
+- **`docextract.py`**
+  - `RegexExtractor`: a rule-based baseline. Anything that turns text into an `Invoice` can replace it, such as an LLM call or a vision model.
+  - `fill_derivable`: fills missing money fields with plain arithmetic (subtotal from line items, total = subtotal + tax, and so on).
+  - `validate`: flags anything that doesn't reconcile (line quantity × price, line sum vs subtotal, subtotal + tax vs total, missing required fields), so a person reviews it instead of it flowing downstream.
+  - `evaluate`: field-level accuracy, a needs-review count, and a list of what's still wrong.
+- **`samples.py`**: 12 labelled invoices made to be uneven: decimal commas, different labels and date formats, a cut-off total, an OCR typo ("T0tal"), a line that doesn't add up, and a currency mentioned in a note.
+- **`evaluate.py`**: prints the report and fails if overall accuracy drops below `baseline.json`.
+
+## Run it
+
+```
+python -m unittest -v
+python evaluate.py
+```
+
+There are no dependencies beyond the Python standard library (3.10+).
+
+## Plugging in a model
+
+```python
+from docextract import Invoice, evaluate
+from samples import SAMPLES
+
+def llm_extractor(text: str) -> Invoice:
+    data = call_your_model(text)  # return JSON matching the Invoice fields
+    return Invoice(**data)
+
+print(evaluate(llm_extractor, SAMPLES).overall)
+```
+
+The arithmetic checks and the accuracy gate stay the same whichever extractor you use. That's the point: the model can change, and the measurement doesn't.
+
+## Known gaps
+
+The baseline misses some things on purpose, so the report has something honest to show:
+
+- ordinal dates ("14th March 2026") and US month-first dates ("03/14/2026")
+- invoice numbers under unusual labels ("Ref:") or with spaces ("SL 20431")
+
+## License
+
+MIT
