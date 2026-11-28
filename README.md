@@ -32,7 +32,7 @@ From CI (`python evaluate.py`):
 | **overall** | **90.5%** | **95.2%** |
 | documents needing review | 5 | 3 |
 
-The checks recover the cut-off total, the missing tax line, the missing subtotal and the "T0tal" typo, because those fields can be calculated from the others. The 3 documents still flagged for review really do need a person: one has a line where 16 × 45.00 is printed as 702.00, and two have a date or invoice number the baseline can't read. `baseline.json` locks overall accuracy at 95%, so CI fails if a change makes extraction worse.
+The checks recover the cut-off total, the missing tax line, the missing subtotal and the "T0tal" typo, because those fields can be calculated from the others. The 3 documents still flagged for review need a person: one has a line where 16 × 45.00 is printed as 702.00, and two have a date or invoice number the baseline can't read. `baseline.json` locks overall accuracy at 95%, so CI fails if a change makes extraction worse.
 
 ## Run it
 
@@ -56,11 +56,11 @@ def llm_extractor(text: str) -> Invoice:
 print(evaluate(llm_extractor, SAMPLES).overall)
 ```
 
-The arithmetic checks and the accuracy gate stay the same whichever extractor you use. That's the point: the model can change, and the measurement doesn't.
+The arithmetic checks and the accuracy gate stay the same whichever extractor you use, so you can swap models and compare them on the same numbers.
 
 ## Known gaps
 
-The baseline misses some things on purpose, so the report has something honest to show:
+The rule-based baseline still misses:
 
 - ordinal dates ("14th March 2026") and US month-first dates ("03/14/2026")
 - invoice numbers under unusual labels ("Ref:") or with spaces ("SL 20431")
