@@ -16,6 +16,24 @@ This is a small public version written from scratch. In client work, the same ap
 - **`samples.py`**: 12 labelled invoices made to be uneven: decimal commas, different labels and date formats, a cut-off total, an OCR typo ("T0tal"), a line that doesn't add up, and a currency mentioned in a note.
 - **`evaluate.py`**: prints the report and fails if overall accuracy drops below `baseline.json`.
 
+## Results on the sample set
+
+From CI (`python evaluate.py`):
+
+| field | extractor only | + arithmetic checks |
+|---|---:|---:|
+| invoice_number | 83% | 83% |
+| invoice_date | 83% | 83% |
+| supplier | 100% | 100% |
+| currency | 100% | 100% |
+| subtotal | 92% | 100% |
+| tax | 92% | 100% |
+| total | 83% | 100% |
+| **overall** | **90.5%** | **95.2%** |
+| documents needing review | 5 | 3 |
+
+The checks recover the cut-off total, the missing tax line, the missing subtotal and the "T0tal" typo, because those fields can be calculated from the others. The 3 documents still flagged for review really do need a person: one has a line where 16 × 45.00 is printed as 702.00, and two have a date or invoice number the baseline can't read. `baseline.json` locks overall accuracy at 95%, so CI fails if a change makes extraction worse.
+
 ## Run it
 
 ```
