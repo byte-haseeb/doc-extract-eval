@@ -23,16 +23,20 @@ From CI (`python evaluate.py`):
 | field | extractor only | + arithmetic checks |
 |---|---:|---:|
 | invoice_number | 83% | 83% |
-| invoice_date | 83% | 83% |
+| invoice_date | 100% | 100% |
 | supplier | 100% | 100% |
 | currency | 100% | 100% |
 | subtotal | 92% | 100% |
 | tax | 92% | 100% |
 | total | 83% | 100% |
-| **overall** | **90.5%** | **95.2%** |
-| documents needing review | 5 | 3 |
+| **overall** | **92.9%** | **97.6%** |
+| documents needing review | 4 | 2 |
 
-The checks recover the cut-off total, the missing tax line, the missing subtotal and the "T0tal" typo, because those fields can be calculated from the others. The 3 documents still flagged for review need a person: one has a line where 16 × 45.00 is printed as 702.00, and two have a date or invoice number the baseline can't read. `baseline.json` locks overall accuracy at 95%, so CI fails if a change makes extraction worse.
+The checks recover the cut-off total, the missing tax line, the missing subtotal and the "T0tal" typo, because those fields can be calculated from the others. The 2 documents still flagged for review need a person: one has a line where 16 × 45.00 is printed as 702.00, and the other has its invoice number under a "Ref:" label the baseline doesn't know. `baseline.json` locks overall accuracy at 97%, so CI fails if a change makes extraction worse.
+
+## Dates
+
+`parse_date` reads ISO dates, numeric dates with `/` or `.`, month names, and ordinals such as "14th March 2026". In a numeric date, a number above 12 has to be the day, so 03/14/2026 and 14/03/2026 both come out as 14 March. When both numbers could be a month (03/04/2026), it reads day-first. For a supplier you know writes US dates, use `RegexExtractor(day_first=False)`. Impossible dates like 31/02/2026 return `None`, which `validate` then reports as a missing date.
 
 ## Run it
 
@@ -60,10 +64,7 @@ The arithmetic checks and the accuracy gate stay the same whichever extractor yo
 
 ## Known gaps
 
-The rule-based baseline still misses:
-
-- ordinal dates ("14th March 2026") and US month-first dates ("03/14/2026")
-- invoice numbers under unusual labels ("Ref:") or with spaces ("SL 20431")
+The rule-based baseline still misses invoice numbers under unusual labels ("Ref:") or with spaces ("SL 20431").
 
 ## License
 

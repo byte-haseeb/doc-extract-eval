@@ -78,21 +78,63 @@ def parse_amount(text: str) -> Optional[Decimal]:
         return None
 
 
-_DATE_PATTERNS = [
-    (re.compile(r"\d{4}-\d{2}-\d{2}"), ("%Y-%m-%d",), False),
-    (re.compile(r"\d{1,2}[/.]\d{1,2}[/.]\d{4}"), ("%d/%m/%Y", "%d.%m.%Y"), False),
-    (re.compile(r"[A-Za-z]{3,9}\.? \d{1,2},? \d{4}"), ("%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%b %d %Y"), True),
-    (re.compile(r"\d{1,2} [A-Za-z]{3,9}\.? \d{4}"), ("%d %B %Y", "%d %b %Y"), True),
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_NUMERIC_DATE = re.compile(r"\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b")
+_NAMED_DATES = [
+    (re.compile(r"[A-Za-z]{3,9}\.? \d{1,2},? \d{4}"), ("%B %d, %Y", "%b %d, %Y", "%B %d %Y", "%b %d %Y")),
+    (re.compile(r"\d{1,2} [A-Za-z]{3,9}\.? \d{4}"), ("%d %B %Y", "%d %b %Y")),
 ]
+_ORDINAL = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b", re.IGNORECASE)
 
 
-def parse_date(text: str) -> Optional[date]:
-    """Parse the first date in ``text``. Numeric dates are read day-first."""
-    for pattern, formats, drop_dots in _DATE_PATTERNS:
+def _numeric_date(a: int, b: int, year: int, day_first: bool) -> Optional[date]:
+    """Pick day and month for "a/b/year".
+
+    If one side is above 12 it has to be the day, so "03/14/2026" and
+    "14/03/2026" both give 14 March. Only when both could be a month does
+    ``day_first`` decide.
+    """
+    if a > 12 >= b:
+        day, month = a, b
+    elif b > 12 >= a:
+        day, month = b, a
+    elif day_first:
+        day, month = a, b
+    else:
+        day, month = b, a
+    try:
+        return date(year, month, day)
+    except ValueError:  # 31/02, 13/13 and so on
+        return None
+
+
+def parse_date(text: str, day_first: bool = True) -> Optional[date]:
+    """Parse the first date in ``text``.
+
+    Handles ISO dates, numeric dates with / or . separators, month names and
+    ordinals ("14th March 2026", "March 22nd, 2026"). An ambiguous numeric
+    date such as 03/04/2026 is read day-first unless ``day_first`` is False.
+    """
+    text = _ORDINAL.sub(r"\1", text)
+
+    m = _ISO_DATE.search(text)
+    if m:
+        try:
+            return datetime.strptime(m.group(0), "%Y-%m-%d").date()
+        except ValueError:
+            pass
+
+    m = _NUMERIC_DATE.search(text)
+    if m:
+        found = _numeric_date(int(m.group(1)), int(m.group(2)), int(m.group(3)), day_first)
+        if found is not None:
+            return found
+
+    for pattern, formats in _NAMED_DATES:
         m = pattern.search(text)
         if not m:
             continue
-        raw = m.group(0).replace(".", "") if drop_dots else m.group(0)
+        raw = m.group(0).replace(".", "")
         for fmt in formats:
             try:
                 return datetime.strptime(raw, fmt).date()
@@ -145,7 +187,14 @@ def _line_item(line: str) -> Optional[LineItem]:
 
 
 class RegexExtractor:
-    """Rule-based baseline: labelled lines, a simple table reader, currency hints."""
+    """Rule-based baseline: labelled lines, a simple table reader, currency hints.
+
+    Pass ``day_first=False`` for suppliers known to write US-style dates, so
+    an ambiguous 03/04/2026 reads as 4 March instead of 3 April.
+    """
+
+    def __init__(self, day_first: bool = True):
+        self.day_first = day_first
 
     def __call__(self, text: str) -> Invoice:
         inv = Invoice()
@@ -175,13 +224,12 @@ class RegexExtractor:
         inv.currency = _currency(total_line) or _currency(text)
         return inv
 
-    @staticmethod
-    def _value(name: str, rest: str):
+    def _value(self, name: str, rest: str):
         if name == "invoice_number":
             m = _ID.match(rest.lstrip(" \t:#.-"))
             return m.group(0) if m else None
         if name == "invoice_date":
-            return parse_date(rest)
+            return parse_date(rest, self.day_first)
         if name == "supplier":
             value = rest.strip(" \t:-")
             return value or None

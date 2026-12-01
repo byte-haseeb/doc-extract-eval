@@ -57,10 +57,30 @@ class ParseDateTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(parse_date(text), want)
 
-    def test_known_gaps(self):
-        # Ordinals and US month-first dates aren't handled yet.
-        self.assertIsNone(parse_date("14th March 2026"))
-        self.assertIsNone(parse_date("03/14/2026"))
+    def test_ordinals(self):
+        cases = {
+            "14th March 2026": date(2026, 3, 14),
+            "1st Feb 2026": date(2026, 2, 1),
+            "March 22nd, 2026": date(2026, 3, 22),
+            "3RD JAN 2026": date(2026, 1, 3),
+        }
+        for text, want in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(parse_date(text), want)
+
+    def test_day_above_12_settles_the_order(self):
+        self.assertEqual(parse_date("03/14/2026"), date(2026, 3, 14))
+        self.assertEqual(parse_date("14/03/2026"), date(2026, 3, 14))
+        self.assertEqual(parse_date("12.31.2026"), date(2026, 12, 31))
+
+    def test_ambiguous_numeric_date_follows_day_first(self):
+        self.assertEqual(parse_date("03/04/2026"), date(2026, 4, 3))
+        self.assertEqual(parse_date("03/04/2026", day_first=False), date(2026, 3, 4))
+
+    def test_impossible_dates(self):
+        for text in ("31/02/2026", "13/13/2026", "00/05/2026"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_date(text))
 
 
 class ExtractTest(unittest.TestCase):
@@ -84,6 +104,11 @@ class ExtractTest(unittest.TestCase):
     def test_currency_prefers_total_line(self):
         inv = RegexExtractor()(sample("s08-currency-in-note")["text"])
         self.assertEqual(inv.currency, "EUR")
+
+    def test_us_supplier_option(self):
+        text = "Invoice No: A-1\nDate: 03/04/2026\nTotal: USD 1.00"
+        self.assertEqual(RegexExtractor()(text).invoice_date, date(2026, 4, 3))
+        self.assertEqual(RegexExtractor(day_first=False)(text).invoice_date, date(2026, 3, 4))
 
     def test_label_must_be_a_whole_word(self):
         inv = RegexExtractor()("Taxi fare to site 25.00\nTotal: USD 25.00")
@@ -143,6 +168,7 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(raw.documents, len(SAMPLES))
         self.assertGreater(checked.overall, raw.overall)
         self.assertEqual(set(checked.field_accuracy), set(FIELDS))
+        self.assertEqual(checked.field_accuracy["invoice_date"], 1.0)
 
 
 if __name__ == "__main__":
